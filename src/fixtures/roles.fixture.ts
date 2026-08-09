@@ -6,7 +6,7 @@ import { CommonAssertionsPage } from '../core/commonAssertionsPage';
 import { WorkOrderOptions, CreateWorkOrderPage } from '../pages/createWorkOrderPage';
 import { WorkOrderPage } from '../pages/workOrderPage';
 
-type RoleFixture = {
+export type RoleFixture = {
   page: Page;
   actions: CommonUserActionsPage;
   assertions: CommonAssertionsPage;
@@ -16,7 +16,7 @@ type RoleFixture = {
   dropdown: DropdownComponent;
 };
 
-type RoleWithWorkOrderFixture = RoleFixture & {
+export type RoleWithWorkOrderFixture = RoleFixture & {
   workOrderId: string;
   submittedData: WorkOrderOptions;
 };
@@ -31,7 +31,7 @@ type Fixtures = {
 };
 
 // ========== Centralized role factory ==========
-async function createRoleFixture(browser: Browser, role: string) {
+export async function createRoleFixture(browser: Browser, role: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/');

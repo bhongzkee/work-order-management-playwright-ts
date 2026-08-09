@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { defineBddConfig, cucumberReporter } from 'playwright-bdd';
 
 /**
  * Read environment variables from file.
@@ -9,24 +10,37 @@ import { defineConfig, devices } from '@playwright/test';
 // dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 /**
+ * playwright-bdd: generates Playwright test files from Gherkin .feature files
+ * https://vitalets.github.io/playwright-bdd/
+ */
+const testDir = defineBddConfig({
+  features: 'features/**/*.feature',
+  steps: 'steps/**/*.ts',
+});
+
+/**
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
-  testDir: './tests',
+  testDir,
 
-  workers: 4,
+  workers: process.env.CI ? 2 : 4,
 
   timeout: 10000,
 
   /* Run tests in files in parallel */
   fullyParallel: true,
 
+  /* Retry failed tests on CI to smooth over environment flakiness */
+  retries: process.env.CI ? 2 : 0,
 
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
    reporter: [
     ['list'], // default console reporter
-    // ['allure-playwright', { resultsDir: './allure-reports/allure-results' }],
     ['html', { outputFolder: 'playwright-report', open: 'never' }],
+    ['allure-playwright', { resultsDir: 'allure-results' }],
+    cucumberReporter('html', { outputFile: 'cucumber-report/index.html' }),
+    cucumberReporter('json', { outputFile: 'cucumber-report/report.json' }),
   ],
 
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
@@ -36,7 +50,7 @@ export default defineConfig({
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'retain-on-failure',
-    headless: false,
+    headless: !!process.env.CI,
     screenshot: 'only-on-failure',
   },
 

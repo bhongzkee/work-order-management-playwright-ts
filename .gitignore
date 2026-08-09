@@ -1,0 +1,4 @@
+.features-gen/
+allure-results/
+allure-report/
+cucumber-report/

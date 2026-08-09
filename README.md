@@ -2,16 +2,24 @@
 
 ## Overview
 
-The framework is built using **Playwright** and follows a **fixture-based architecture** to improve **reusability**, **maintainability**, and **scalability**.
+The framework is built using **Playwright** + **[playwright-bdd](https://vitalets.github.io/playwright-bdd/)**, so test scenarios are written as **Gherkin `.feature` files** and executed by the Playwright test runner. It follows a **fixture-based architecture** to improve **reusability**, **maintainability**, and **scalability**, while keeping Playwright's native parallelism, tracing, and reporting.
 
 ---
 
 ## Architecture & Design
 
+### BDD Layer (Cucumber / Gherkin via playwright-bdd)
+- `features/` contains Gherkin scenarios grouped by suite (`smoke/`, `regression/`)
+- `steps/` contains the TypeScript step definitions (`Given`/`When`/`Then`) that call into the same page objects/components used everywhere else
+- `steps/world.ts` defines a shared, per-scenario `world` fixture (page objects, `workOrderId`, `submittedData`) that steps read/write as the scenario progresses — the BDD equivalent of Cucumber's `World`
+- `npx bddgen` compiles the `.feature` files + step definitions into runnable Playwright spec files (in `.features-gen/`, gitignored) before `playwright test` runs them
+- Scenarios are tagged (`@smoke`, `@regression`, `@validation`, `@creation`, `@role-access`, role tags) for selective execution
+
 ### Fixture-Based Architecture
-- Role-based setup (`manager`, `worker`, `coordinator`, etc.)
+- Role-based setup (`manager`, `worker`, `coordinator`, etc.) via `createRoleFixture`
 - Avoids repeated login/role setup in each test
 - Improves **reusability** and **test isolation**
+- Reused directly by BDD steps so both layers share one source of truth for logging in as a role
 
 ### Page Object Model (POM) + Components
 - `pages/` handle **page-specific actions**
@@ -80,7 +88,11 @@ work-order-tests/
 │   ├─ utils/           # Helper functions
 │   └─ locators/        # Common selectors
 │
-├─ tests/               # Test files only
+├─ features/            # Gherkin .feature files (BDD scenarios)
+│   ├─ smoke/
+│   └─ regression/
+├─ steps/               # Cucumber-style step definitions (Given/When/Then)
+├─ .github/workflows/   # CI pipeline (GitHub Actions)
 ├─ playwright.config.ts
 ├─ tsconfig.json
 ├─ package.json
@@ -101,23 +113,37 @@ work-order-tests/
 
 ## Test Structure & Naming Convention
 
-- Test Case ID format: `[TC-XXX] - Test Description`
+- Test Case ID format: `[TC-XXX] Scenario Description` in the Gherkin `Scenario:` title
 - Enables traceability, execution reporting, and requirement mapping
-- Example: `[TC-001] - Should Allow Manager To Cancel Work Order`
+- Example: `Scenario: [TC-001] Manager cancels a work order`
 
 ---
 
 ## Example Test
 
+**Feature file** ([features/smoke/work-order-status-transitions.feature](features/smoke/work-order-status-transitions.feature)):
+```gherkin
+@smoke
+Feature: Work Order Status Workflow
+
+  Background:
+    Given the manager has created a work order
+    When the manager searches for the work order
+
+  Scenario: [TC-001] Manager cancels a work order
+    When the manager cancels the work order with reason "Test cancel by manager"
+    Then the toast message should match "Work order WO-\d{4}-\d+ cancelled"
+    And the work order status column should show "Cancelled"
+```
+
+**Step definition** ([steps/work-order-actions.steps.ts](steps/work-order-actions.steps.ts)):
 ```ts
-test('[TC-001] - Should Allow Manager To Cancel Work Order', async ({ managerWorkOrder }) => {
-  const { workOrderId, actions, assertions } = managerWorkOrder;
+When('the manager cancels the work order with reason {string}', async ({ world }, reason: string) => {
+  await world.workOrderPage!.cancelWorkOrder(reason);
+});
 
-  await actions.inputOnDialog('Test cancel by manager');
-  await actions.clickOnButton('Cancel');
-
-  await assertions.assertToastMessage(/Work order WO-\d{4}-\d+ cancelled/);
-  await assertions.assertTableCellValue(workOrderId, 'Status', 'Cancelled');
+Then('the work order status column should show {string}', async ({ world }, status: string) => {
+  await world.assertions!.assertTableCellValue(world.workOrderId!, 'Status', status);
 });
 ```
 
@@ -146,16 +172,47 @@ npx playwright install
 
 4. **Run Tests**
 - Note: NO need to run the app server manually
+- This first generates Playwright spec files from the `.feature` files (`bddgen`), then runs them
 
 ```bash
-npx playwright test
+npm test
 ```
 
-5. **Run Specific Test File**
+5. **Run a Subset by Tag**
 
 ```bash
-npx playwright test work-order-status-transitions.test.ts
+npm run test:smoke        # scenarios tagged @smoke
+npm run test:regression   # scenarios tagged @regression
 ```
+
+6. **Run a Specific Feature File**
+
+```bash
+npx bddgen && npx playwright test work-order-status-transitions.feature
+```
+
+---
+
+## Reporting
+
+Three reporters run on every `npm test`:
+
+| Reporter | Output | Command to view |
+|---|---|---|
+| Playwright HTML | `playwright-report/` | `npm run test:report` |
+| Cucumber HTML/JSON | `cucumber-report/` | open `cucumber-report/index.html` |
+| Allure results | `allure-results/` | `npm run allure:generate && npm run allure:open` |
+
+Allure report generation requires Java (used by `allure-commandline`). In CI, the Allure report is built and uploaded automatically without needing Java locally.
+
+---
+
+## Continuous Integration
+
+[.github/workflows/playwright.yml](.github/workflows/playwright.yml) runs on every push/PR to `main`/`master`:
+- Installs dependencies and Chromium
+- Runs `npm test` (`bddgen` + `playwright test`), with `retries: 2` and headless mode on CI
+- Uploads the Playwright report, Cucumber report, Allure results, and a generated Allure HTML report as build artifacts
 
 ---
 
@@ -167,16 +224,16 @@ npx playwright test work-order-status-transitions.test.ts
 
 ### Failed Tests
 
-#### Regression Tests
+#### `features/regression/create-order-form-validation.feature`
 #### **Bug 1: Toast message "Work order created!" is displayed even has form error upon submittion**
-- [TC-001] - Should Not Allow Submission With Missing Short Description Required Field  
-- [TC-002] - Should Not Allow Submission With Missing Site Required Field  
-- [TC-003] - Should Not Allow Submission With Missing Priority Required Field  
-- [TC-004] - Should Not Allow Submission With Missing All Required Fields  
+- [TC-001] - Missing short description required field
+- [TC-002] - Missing site required field
+- [TC-003] - Missing priority required field
+- [TC-004] - Missing all required fields
 
-#### Smoke Tests
+#### `features/smoke/work-order-status-transitions.feature`
 #### **Bug 2: Cascading dropdown options incorrect during work order status transitions from "Under Consideration" to "Pending Quote"**
-- [TC-012] - Should Verify Cascading Dropdown Options  
+- [TC-012] - Cascading dropdown options follow the workflow
 
 
 

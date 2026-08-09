@@ -4,9 +4,16 @@
   "description": "**Role:** QA Engineer — FMI Software **Time allowed:** 3–4 hours (untimed, but we expect roughly this level of effort)",
   "main": "index.js",
   "directories": {
-    "test": "tests"
+    "test": "features"
   },
-  "scripts": {},
+  "scripts": {
+    "test": "bddgen && playwright test",
+    "test:smoke": "bddgen --tags @smoke && playwright test",
+    "test:regression": "bddgen --tags @regression && playwright test",
+    "test:report": "playwright show-report",
+    "allure:generate": "allure generate allure-results --clean -o allure-report",
+    "allure:open": "allure open allure-report"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/fmiworks/qa-engineer-take-home.git"
@@ -20,6 +27,9 @@
   "homepage": "https://github.com/fmiworks/qa-engineer-take-home#readme",
   "devDependencies": {
     "@playwright/test": "^1.58.2",
-    "@types/node": "^25.5.0"
+    "@types/node": "^25.5.0",
+    "allure-commandline": "^2.43.0",
+    "allure-playwright": "^3.10.2",
+    "playwright-bdd": "^9.2.0"
   }
 }
